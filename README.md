@@ -24,7 +24,6 @@ NGO & Local Community Integration ❤️ – Connect with organizations that mak
 
 Tech Stack 🛠️-
 
-
 Frontend: HTML, CSS, JavaScript
 
 Database: Formspree (latest, less complex web3 form)
