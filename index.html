@@ -28,8 +28,70 @@
     .chat-box {
         height: 300px;
         overflow-y: auto;
+        overflow-x: hidden;
+        overflow-wrap: anywhere;
         padding: 10px;
         border-bottom: 1px solid #ddd;
+    }
+
+    .bot-message {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        line-height: 1.4;
+    }
+
+    .bot-message .bot-label {
+        display: block;
+        margin-bottom: 2px;
+        font-weight: bold;
+    }
+
+    .bot-message h1,
+    .bot-message h2,
+    .bot-message h3,
+    .bot-message h4 {
+        line-height: 1.25;
+    }
+
+    .bot-message h1 {
+        margin: 8px 0 4px;
+        font-size: 17px;
+    }
+
+    .bot-message h2 {
+        margin: 8px 0 4px;
+        font-size: 16px;
+    }
+
+    .bot-message h3 {
+        margin: 7px 0 4px;
+        font-size: 15px;
+    }
+
+    .bot-message h4 {
+        margin: 6px 0 3px;
+        font-size: 14px;
+    }
+
+    .bot-message p {
+        margin: 4px 0;
+    }
+
+    .bot-message ul,
+    .bot-message ol {
+        margin: 4px 0 7px;
+        padding-left: 20px;
+    }
+
+    .bot-message li {
+        margin: 2px 0;
+        overflow-wrap: anywhere;
+    }
+
+    .bot-message hr {
+        margin: 7px 0;
+        border: 0;
+        border-top: 1px solid #ddd;
     }
 
     .chat-input {
@@ -263,7 +325,7 @@
         <div class="chat-box" id="chat-box"></div>
         <div class="chat-input">
             <input type="text" id="user-input" placeholder="Type a message...">
-            <button onclick="sendMessage()">Send</button>
+            <button type="button" id="chat-send-button">Send</button>
         </div>
     </div>
 
@@ -272,17 +334,23 @@
         <p>© 2025 GHUMAKKAD | Explore. Connect. Give Back.</p>
     </footer>
 
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             class Chatbot {
                 constructor() {
-                    this.API_KEY = "AIzaSyBxIX5Xv6Rjdl381pzuP9EF4P-nMmoSp_s";
-                    this.API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${this.API_KEY}`;
-                    
+                    this.API_URL = window.GHUMAKKAD_API_URL || "http://localhost:5000/api/chat";
                     this.chatbotContainer = document.querySelector(".chatbot-container");
                     this.chatHeader = document.querySelector(".chat-header");
                     this.chatBox = document.getElementById("chat-box");
                     this.userInput = document.getElementById("user-input");
+                    this.sendButton = document.getElementById("chat-send-button");
+                    this.isSending = false;
+
+                    if (!this.chatbotContainer || !this.chatHeader || !this.chatBox || !this.userInput || !this.sendButton) {
+                        throw new Error("Chatbot markup is missing a required element.");
+                    }
                     
                     this.createChatToggleButton();
                     this.createMinimizeButton();
@@ -336,44 +404,99 @@
 
                 async sendMessage() {
                     const userMessage = this.userInput.value.trim();
-                    if (!userMessage) return;
+                    if (!userMessage || this.isSending) return;
                     
                     this.appendMessage("Me: " + userMessage, "black");
                     this.userInput.value = "";
+                    this.isSending = true;
+                    this.sendButton.disabled = true;
+                    const thinkingMessage = this.appendMessage("Gemini: Thinking...", "#666", "bot-message");
                     
                     try {
                         const response = await fetch(this.API_URL, {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ contents: [{ parts: [{ text: userMessage }] }] })
+                            body: JSON.stringify({ message: userMessage })
                         });
-                        
-                        if (!response.ok) throw new Error("API Error: " + response.statusText);
-                        
-                        const data = await response.json();
-                        const botReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "No response from AI.";
-                        this.appendMessage("Gemini: " + botReply, "green");
-                        
-                    } catch (error) {
-                        console.error("Error fetching Gemini AI:", error);
-                        this.appendMessage("Gemini: Error fetching response.", "red");
+
+                        const data = await response.json().catch(() => null);
+                        if (!response.ok) {
+                            const errorMessage = typeof data?.error === "string"
+                                ? data.error
+                                : "The chatbot service is unavailable.";
+                            thinkingMessage.textContent = "Gemini: " + errorMessage;
+                            thinkingMessage.style.color = "red";
+                            return;
+                        }
+
+                        if (typeof data?.reply !== "string" || !data.reply.trim()) {
+                            const errorMessage = typeof data?.error === "string"
+                                ? data.error
+                                : "The chatbot returned an invalid response.";
+                            thinkingMessage.textContent = "Gemini: " + errorMessage;
+                            thinkingMessage.style.color = "red";
+                            return;
+                        }
+
+                        this.renderBotReply(thinkingMessage, data.reply);
+
+                    } catch {
+                        thinkingMessage.textContent = "Gemini: Unable to connect to the chatbot. Please try again later.";
+                        thinkingMessage.style.color = "red";
+                    } finally {
+                        this.isSending = false;
+                        this.sendButton.disabled = false;
+                        this.chatBox.scrollTop = this.chatBox.scrollHeight;
                     }
-                    
+                }
+
+                renderBotReply(messageElement, replyText) {
+                    messageElement.textContent = "";
+                    const label = document.createElement("span");
+                    label.className = "bot-label";
+                    label.textContent = "Gemini:";
+                    messageElement.appendChild(label);
+
+                    const content = document.createElement("div");
+                    content.className = "bot-message-content";
+                    if (typeof marked !== "undefined"
+                        && marked
+                        && typeof DOMPurify !== "undefined"
+                        && DOMPurify
+                        && typeof marked.parse === "function"
+                        && typeof DOMPurify.sanitize === "function") {
+                        try {
+                            content.innerHTML = DOMPurify.sanitize(marked.parse(replyText));
+                        } catch {
+                            content.textContent = replyText;
+                        }
+                    } else {
+                        content.textContent = replyText;
+                    }
+
+                    messageElement.appendChild(content);
+                    messageElement.style.color = "green";
                     this.chatBox.scrollTop = this.chatBox.scrollHeight;
                 }
 
-                appendMessage(message, color) {
+                appendMessage(message, color, className = "") {
                     const messageDiv = document.createElement("div");
+                    messageDiv.className = className;
                     messageDiv.textContent = message;
                     messageDiv.style.color = color;
                     messageDiv.style.margin = "5px 0";
                     this.chatBox.appendChild(messageDiv);
+                    this.chatBox.scrollTop = this.chatBox.scrollHeight;
+                    return messageDiv;
                 }
 
                 addEventListeners() {
-                    document.querySelector(".chat-input button").addEventListener("click", () => this.sendMessage());
-                    this.userInput.addEventListener("keypress", (event) => {
-                        if (event.key === "Enter") this.sendMessage();
+                    this.sendButton.addEventListener("click", () => this.sendMessage());
+                    this.userInput.addEventListener("keydown", (event) => {
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            this.sendMessage();
+                        }
                     });
                 }
             }
