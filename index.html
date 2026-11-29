@@ -337,6 +337,11 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script>
+        if (!["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+            window.GHUMAKKAD_API_URL = "https://ghumakkad-od4b.onrender.com/api/chat";
+        }
+    </script>
+    <script>
         document.addEventListener("DOMContentLoaded", function () {
             class Chatbot {
                 constructor() {

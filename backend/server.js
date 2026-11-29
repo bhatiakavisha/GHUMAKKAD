@@ -25,7 +25,7 @@ const allowedOrigins = new Set([
 
 app.use(cors({
     origin(origin, callback) {
-        callback(null, !origin || allowedOrigins.has(origin));
+        callback(null, !origin || allowedOrigins.has(origin) || origin.endsWith(".vercel.app"));
     }
 }));
 
